@@ -1,0 +1,705 @@
+﻿=== routes\web.php
+<?php
+
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PeminjamanController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return redirect()->route('dashboard');
+});
+
+// Hanya untuk pengguna yang BELUM login
+Route::middleware('guest')->group(function () {
+    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+    Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->name('login.store');
+});
+
+// Hanya untuk pengguna yang SUDAH login (Middleware Auth)
+Route::middleware('auth')->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    // CRUD Data Peminjaman Ruangan
+    Route::resource('peminjaman', PeminjamanController::class)
+        ->except(['show'])
+        ->parameters(['peminjaman' => 'peminjaman']);
+});
+=== bootstrap\app.php
+<?php
+
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        //
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+        );
+    })->create();
+=== app\Http\Controllers\AuthController.php
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+
+class AuthController extends Controller
+{
+    public function showRegister()
+    {
+        return view('auth.register');
+    }
+
+    public function register(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $user = User::create([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'password' => Hash::make($data['password']),
+        ]);
+
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        return redirect()->route('dashboard')
+            ->with('success', 'Registrasi berhasil. Selamat datang di SIPERKA!');
+    }
+
+    public function showLogin()
+    {
+        return view('auth.login');
+    }
+
+    public function login(Request $request)
+    {
+        $credentials = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required'],
+        ]);
+
+        if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            $request->session()->regenerate();
+
+            return redirect()->intended(route('dashboard'))
+                ->with('success', 'Login berhasil.');
+        }
+
+        return back()
+            ->withErrors(['email' => 'Email atau password salah.'])
+            ->onlyInput('email');
+    }
+
+    public function logout(Request $request)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login')
+            ->with('success', 'Anda telah logout.');
+    }
+}
+=== app\Http\Controllers\DashboardController.php
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+class DashboardController extends Controller
+{
+    public function index(Request $request)
+    {
+        $user = $request->user();
+
+        $total = $user->peminjamans()->count();
+        $menunggu = $user->peminjamans()->where('status', 'Menunggu')->count();
+        $disetujui = $user->peminjamans()->where('status', 'Disetujui')->count();
+        $selesai = $user->peminjamans()->where('status', 'Selesai')->count();
+
+        $terbaru = $user->peminjamans()->latest()->take(5)->get();
+
+        return view('dashboard', compact('total', 'menunggu', 'disetujui', 'selesai', 'terbaru'));
+    }
+}
+=== app\Models\User.php
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
+{
+    use HasFactory, Notifiable;
+
+    protected $fillable = [
+        'name',
+        'email',
+        'password',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+        ];
+    }
+
+    // Relasi 1 - N: satu user punya banyak data peminjaman
+    public function peminjamans(): HasMany
+    {
+        return $this->hasMany(Peminjaman::class);
+    }
+}
+=== app\Models\Peminjaman.php
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Peminjaman extends Model
+{
+    protected $table = 'peminjamans';
+
+    protected $fillable = [
+        'user_id',
+        'nama_peminjam',
+        'nama_ruangan',
+        'tanggal',
+        'waktu_mulai',
+        'waktu_selesai',
+        'keperluan',
+        'status',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'tanggal' => 'date',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+}
+=== resources\views\layouts\guest.blade.php
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title') - SIPERKA</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body {
+            min-height: 100vh;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(135deg, #0d6efd 0%, #6610f2 100%);
+            display: flex;
+            align-items: center;
+            padding: 1.5rem 0;
+        }
+        .auth-card {
+            border: 0;
+            border-radius: 1.25rem;
+            box-shadow: 0 1rem 3rem rgba(0, 0, 0, .25);
+        }
+        .brand-icon {
+            width: 64px;
+            height: 64px;
+            border-radius: 1rem;
+            background: linear-gradient(135deg, #0d6efd, #6610f2);
+            color: #fff;
+            font-size: 2rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+                <div class="text-center text-white mb-4">
+                    <h1 class="h3 fw-bold mb-1">SIPERKA</h1>
+                    <p class="mb-0 opacity-75">Sistem Informasi Peminjaman Ruangan Kampus</p>
+                </div>
+
+                <div class="card auth-card">
+                    <div class="card-body p-4 p-md-5">
+                        @if (session('success'))
+                            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                                {{ session('success') }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        @endif
+
+                        @yield('content')
+                    </div>
+                </div>
+
+                <p class="text-center text-white-50 small mt-4 mb-0">
+                    UAS Pemrograman Web &bull; UIN Ar-Raniry Banda Aceh
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+=== resources\views\auth\login.blade.php
+@extends('layouts.guest')
+
+@section('title', 'Login')
+
+@section('content')
+    <div class="text-center mb-4">
+        <span class="brand-icon"><i class="bi bi-box-arrow-in-right"></i></span>
+        <h2 class="h4 fw-bold mt-3 mb-1">Masuk ke Akun</h2>
+        <p class="text-muted small mb-0">Silakan login untuk mengelola peminjaman ruangan.</p>
+    </div>
+
+    <form action="{{ route('login.store') }}" method="POST" novalidate>
+        @csrf
+
+        <div class="mb-3">
+            <label for="email" class="form-label">Email</label>
+            <input type="email" name="email" id="email"
+                   class="form-control @error('email') is-invalid @enderror"
+                   value="{{ old('email') }}" placeholder="nama@email.com" autofocus required>
+            @error('email')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
+        </div>
+
+        <div class="mb-3">
+            <label for="password" class="form-label">Password</label>
+            <input type="password" name="password" id="password"
+                   class="form-control @error('password') is-invalid @enderror"
+                   placeholder="Masukkan password" required>
+            @error('password')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
+        </div>
+
+        <div class="form-check mb-4">
+            <input class="form-check-input" type="checkbox" name="remember" id="remember">
+            <label class="form-check-label" for="remember">Ingat saya</label>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 py-2">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Login
+        </button>
+    </form>
+
+    <p class="text-center small mt-4 mb-0">
+        Belum punya akun? <a href="{{ route('register') }}" class="fw-semibold text-decoration-none">Daftar di sini</a>
+    </p>
+@endsection
+=== resources\views\auth\register.blade.php
+@extends('layouts.guest')
+
+@section('title', 'Register')
+
+@section('content')
+    <div class="text-center mb-4">
+        <span class="brand-icon"><i class="bi bi-person-plus"></i></span>
+        <h2 class="h4 fw-bold mt-3 mb-1">Buat Akun Baru</h2>
+        <p class="text-muted small mb-0">Daftar untuk mulai menggunakan SIPERKA.</p>
+    </div>
+
+    <form action="{{ route('register.store') }}" method="POST" novalidate>
+        @csrf
+
+        <div class="mb-3">
+            <label for="name" class="form-label">Nama Lengkap</label>
+            <input type="text" name="name" id="name"
+                   class="form-control @error('name') is-invalid @enderror"
+                   value="{{ old('name') }}" placeholder="Nama lengkap" autofocus required>
+            @error('name')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
+        </div>
+
+        <div class="mb-3">
+            <label for="email" class="form-label">Email</label>
+            <input type="email" name="email" id="email"
+                   class="form-control @error('email') is-invalid @enderror"
+                   value="{{ old('email') }}" placeholder="nama@email.com" required>
+            @error('email')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
+        </div>
+
+        <div class="mb-3">
+            <label for="password" class="form-label">Password</label>
+            <input type="password" name="password" id="password"
+                   class="form-control @error('password') is-invalid @enderror"
+                   placeholder="Minimal 8 karakter" required>
+            @error('password')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
+        </div>
+
+        <div class="mb-4">
+            <label for="password_confirmation" class="form-label">Konfirmasi Password</label>
+            <input type="password" name="password_confirmation" id="password_confirmation"
+                   class="form-control" placeholder="Ulangi password" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 py-2">
+            <i class="bi bi-person-plus me-1"></i>Daftar
+        </button>
+    </form>
+
+    <p class="text-center small mt-4 mb-0">
+        Sudah punya akun? <a href="{{ route('login') }}" class="fw-semibold text-decoration-none">Login di sini</a>
+    </p>
+@endsection
+=== resources\views\dashboard.blade.php
+@extends('layouts.app')
+
+@section('title', 'Dashboard')
+
+@section('content')
+    @php
+        $badge = [
+            'Menunggu'  => 'warning text-dark',
+            'Disetujui' => 'success',
+            'Ditolak'   => 'danger',
+            'Selesai'   => 'secondary',
+        ];
+    @endphp
+
+    <div class="card mb-4">
+        <div class="card-body p-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h1 class="h4 fw-bold mb-1">Halo, {{ auth()->user()->name }}!</h1>
+                <p class="text-muted mb-0">
+                    Selamat datang di SIPERKA, Sistem Informasi Peminjaman Ruangan Kampus.
+                </p>
+            </div>
+            <a href="{{ route('peminjaman.create') }}" class="btn btn-primary">
+                <i class="bi bi-plus-lg me-1"></i>Tambah Peminjaman
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <span class="stat-icon bg-primary-subtle text-primary"><i class="bi bi-journal-text"></i></span>
+                    <div>
+                        <div class="text-muted small">Total Peminjaman</div>
+                        <div class="h4 fw-bold mb-0">{{ $total }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <span class="stat-icon bg-warning-subtle text-warning"><i class="bi bi-hourglass-split"></i></span>
+                    <div>
+                        <div class="text-muted small">Menunggu</div>
+                        <div class="h4 fw-bold mb-0">{{ $menunggu }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <span class="stat-icon bg-success-subtle text-success"><i class="bi bi-check-circle"></i></span>
+                    <div>
+                        <div class="text-muted small">Disetujui</div>
+                        <div class="h4 fw-bold mb-0">{{ $disetujui }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <span class="stat-icon bg-secondary-subtle text-secondary"><i class="bi bi-flag"></i></span>
+                    <div>
+                        <div class="text-muted small">Selesai</div>
+                        <div class="h4 fw-bold mb-0">{{ $selesai }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h6 fw-bold mb-0">Peminjaman Terbaru</h2>
+                <a href="{{ route('peminjaman.index') }}" class="small text-decoration-none">Lihat semua</a>
+            </div>
+
+            @forelse ($terbaru as $p)
+                <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+                    <div>
+                        <div class="fw-semibold">{{ $p->nama_ruangan }}</div>
+                        <div class="text-muted small">
+                            {{ $p->nama_peminjam }} &bull; {{ $p->tanggal->format('d/m/Y') }}
+                            &bull; {{ substr($p->waktu_mulai, 0, 5) }}-{{ substr($p->waktu_selesai, 0, 5) }}
+                        </div>
+                    </div>
+                    <span class="badge bg-{{ $badge[$p->status] ?? 'secondary' }}">{{ $p->status }}</span>
+                </div>
+            @empty
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                    Belum ada data peminjaman.
+                </div>
+            @endforelse
+        </div>
+    </div>
+@endsection
+=== 0001_01_01_000000_create_users_table.php
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->rememberToken();
+            $table->timestamps();
+        });
+
+        Schema::create('password_reset_tokens', function (Blueprint $table) {
+            $table->string('email')->primary();
+            $table->string('token');
+            $table->timestamp('created_at')->nullable();
+        });
+
+        Schema::create('sessions', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable()->index();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('users');
+        Schema::dropIfExists('password_reset_tokens');
+        Schema::dropIfExists('sessions');
+    }
+};
+=== 0001_01_01_000001_create_cache_table.php
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('cache', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->mediumText('value');
+            $table->bigInteger('expiration')->index();
+        });
+
+        Schema::create('cache_locks', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->string('owner');
+            $table->bigInteger('expiration')->index();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('cache');
+        Schema::dropIfExists('cache_locks');
+    }
+};
+=== 0001_01_01_000002_create_jobs_table.php
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('queue')->index();
+            $table->longText('payload');
+            $table->unsignedSmallInteger('attempts');
+            $table->unsignedInteger('reserved_at')->nullable();
+            $table->unsignedInteger('available_at');
+            $table->unsignedInteger('created_at');
+        });
+
+        Schema::create('job_batches', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('name');
+            $table->integer('total_jobs');
+            $table->integer('pending_jobs');
+            $table->integer('failed_jobs');
+            $table->longText('failed_job_ids');
+            $table->mediumText('options')->nullable();
+            $table->integer('cancelled_at')->nullable();
+            $table->integer('created_at');
+            $table->integer('finished_at')->nullable();
+        });
+
+        Schema::create('failed_jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('uuid')->unique();
+            $table->string('connection');
+            $table->string('queue');
+            $table->longText('payload');
+            $table->longText('exception');
+            $table->timestamp('failed_at')->useCurrent();
+
+            $table->index(['connection', 'queue', 'failed_at']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('jobs');
+        Schema::dropIfExists('job_batches');
+        Schema::dropIfExists('failed_jobs');
+    }
+};
+=== 2026_12_17_212618_create_peminjamans_table.php
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('peminjamans', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->string('nama_peminjam');
+            $table->string('nama_ruangan');
+            $table->date('tanggal');
+            $table->time('waktu_mulai');
+            $table->time('waktu_selesai');
+            $table->text('keperluan');
+            $table->string('status')->default('Menunggu');
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('peminjamans');
+    }
+};
+=== .gitignore
+*.log
+.DS_Store
+.env
+.env.backup
+.env.production
+.phpactor.json
+.phpunit.result.cache
+/.codex
+/.cursor/
+/.idea
+/.nova
+/.phpunit.cache
+/.vscode
+/.zed
+/auth.json
+/node_modules
+/public/build
+/public/fonts-manifest.dev.json
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/vendor
+_ide_helper.php
+Homestead.json
+Homestead.yaml
+Thumbs.db
