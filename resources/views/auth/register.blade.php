@@ -1,13 +1,10 @@
 @extends('layouts.guest')
 
-@section('title', 'Register')
+@section('title', 'Daftar')
 
 @section('content')
-    <div class="text-center mb-4">
-        <span class="brand-icon"><i class="bi bi-person-plus"></i></span>
-        <h2 class="h4 fw-bold mt-3 mb-1">Buat Akun Baru</h2>
-        <p class="text-muted small mb-0">Daftar untuk mulai menggunakan SIPERKA.</p>
-    </div>
+    <h2 class="auth-title">Buat akun baru</h2>
+    <p class="text-muted mb-4">Daftar untuk mulai menggunakan SIPERKA.</p>
 
     <form action="{{ route('register.store') }}" method="POST" novalidate>
         @csrf
@@ -34,12 +31,17 @@
 
         <div class="mb-3">
             <label for="password" class="form-label">Password</label>
-            <input type="password" name="password" id="password"
-                   class="form-control @error('password') is-invalid @enderror"
-                   placeholder="Minimal 8 karakter" required>
-            @error('password')
-                <div class="invalid-feedback">{{ $message }}</div>
-            @enderror
+            <div class="input-group">
+                <input type="password" name="password" id="password"
+                       class="form-control @error('password') is-invalid @enderror"
+                       placeholder="Minimal 8 karakter" required>
+                <button type="button" class="btn btn-eye" data-toggle-password="#password" aria-label="Lihat password">
+                    <i class="bi bi-eye"></i>
+                </button>
+                @error('password')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
         </div>
 
         <div class="mb-4">

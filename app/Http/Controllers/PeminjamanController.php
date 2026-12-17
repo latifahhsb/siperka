@@ -10,25 +10,34 @@ class PeminjamanController extends Controller
 {
     public const STATUS = ['Menunggu', 'Disetujui', 'Ditolak', 'Selesai'];
 
-    // READ: menampilkan daftar peminjaman milik user yang login
+    // READ: daftar peminjaman milik user (cari, filter status & tanggal, pagination)
     public function index(Request $request)
     {
-        $search = $request->query('q');
+        $search = trim((string) $request->query('q'));
+        $status = $request->query('status');
+        $tanggal = $request->query('tanggal');
 
-        $query = $request->user()->peminjamans()
+        $peminjamans = $request->user()->peminjamans()
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('nama_peminjam', 'like', "%{$search}%")
+                      ->orWhere('nama_ruangan', 'like', "%{$search}%");
+                });
+            })
+            ->when($status && in_array($status, self::STATUS, true), fn ($query) => $query->where('status', $status))
+            ->when($tanggal, fn ($query) => $query->whereDate('tanggal', $tanggal))
             ->latest('tanggal')
-            ->latest('waktu_mulai');
+            ->latest('waktu_mulai')
+            ->paginate(10)
+            ->withQueryString();
 
-        if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama_peminjam', 'like', "%{$search}%")
-                  ->orWhere('nama_ruangan', 'like', "%{$search}%");
-            });
-        }
-
-        $peminjamans = $query->get();
-
-        return view('peminjaman.index', compact('peminjamans', 'search'));
+        return view('peminjaman.index', [
+            'peminjamans' => $peminjamans,
+            'search' => $search,
+            'status' => $status,
+            'tanggal' => $tanggal,
+            'statusList' => self::STATUS,
+        ]);
     }
 
     // CREATE: menampilkan form tambah data
@@ -46,6 +55,14 @@ class PeminjamanController extends Controller
 
         return redirect()->route('peminjaman.index')
             ->with('success', 'Data peminjaman berhasil ditambahkan.');
+    }
+
+    // READ: detail satu peminjaman
+    public function show(Request $request, $id)
+    {
+        $peminjaman = $this->findOwned($request, $id);
+
+        return view('peminjaman.show', compact('peminjaman'));
     }
 
     // UPDATE: menampilkan form edit

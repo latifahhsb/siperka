@@ -3,11 +3,8 @@
 @section('title', 'Login')
 
 @section('content')
-    <div class="text-center mb-4">
-        <span class="brand-icon"><i class="bi bi-box-arrow-in-right"></i></span>
-        <h2 class="h4 fw-bold mt-3 mb-1">Masuk ke Akun</h2>
-        <p class="text-muted small mb-0">Silakan login untuk mengelola peminjaman ruangan.</p>
-    </div>
+    <h2 class="auth-title">Masuk ke akun</h2>
+    <p class="text-muted mb-4">Silakan login untuk mengelola peminjaman ruangan.</p>
 
     <form action="{{ route('login.store') }}" method="POST" novalidate>
         @csrf
@@ -24,12 +21,17 @@
 
         <div class="mb-3">
             <label for="password" class="form-label">Password</label>
-            <input type="password" name="password" id="password"
-                   class="form-control @error('password') is-invalid @enderror"
-                   placeholder="Masukkan password" required>
-            @error('password')
-                <div class="invalid-feedback">{{ $message }}</div>
-            @enderror
+            <div class="input-group">
+                <input type="password" name="password" id="password"
+                       class="form-control @error('password') is-invalid @enderror"
+                       placeholder="Masukkan password" required>
+                <button type="button" class="btn btn-eye" data-toggle-password="#password" aria-label="Lihat password">
+                    <i class="bi bi-eye"></i>
+                </button>
+                @error('password')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
         </div>
 
         <div class="form-check mb-4">

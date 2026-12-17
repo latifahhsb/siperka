@@ -1,0 +1,57 @@
+<?php
+
+return [
+    'accepted' => ':attribute harus diterima.',
+    'after' => ':attribute harus berisi waktu setelah :date.',
+    'array' => ':attribute harus berupa array.',
+    'before' => ':attribute harus berisi waktu sebelum :date.',
+    'between' => [
+        'numeric' => ':attribute harus di antara :min dan :max.',
+        'file' => ':attribute harus di antara :min dan :max kilobyte.',
+        'string' => ':attribute harus di antara :min dan :max karakter.',
+        'array' => ':attribute harus memiliki :min sampai :max item.',
+    ],
+    'boolean' => ':attribute harus bernilai benar atau salah.',
+    'confirmed' => 'Konfirmasi :attribute tidak cocok.',
+    'current_password' => 'Password saat ini salah.',
+    'date' => ':attribute bukan tanggal yang valid.',
+    'date_format' => ':attribute tidak sesuai format :format.',
+    'email' => ':attribute harus berupa alamat email yang valid.',
+    'exists' => ':attribute yang dipilih tidak valid.',
+    'in' => ':attribute yang dipilih tidak valid.',
+    'integer' => ':attribute harus berupa bilangan bulat.',
+    'max' => [
+        'numeric' => ':attribute tidak boleh lebih dari :max.',
+        'file' => ':attribute tidak boleh lebih dari :max kilobyte.',
+        'string' => ':attribute tidak boleh lebih dari :max karakter.',
+        'array' => ':attribute tidak boleh memiliki lebih dari :max item.',
+    ],
+    'min' => [
+        'numeric' => ':attribute minimal :min.',
+        'file' => ':attribute minimal :min kilobyte.',
+        'string' => ':attribute minimal :min karakter.',
+        'array' => ':attribute minimal memiliki :min item.',
+    ],
+    'numeric' => ':attribute harus berupa angka.',
+    'required' => ':attribute wajib diisi.',
+    'required_with' => ':attribute wajib diisi jika :values diisi.',
+    'string' => ':attribute harus berupa teks.',
+    'unique' => ':attribute sudah terdaftar.',
+
+    'custom' => [],
+
+    'attributes' => [
+        'name' => 'Nama',
+        'email' => 'Email',
+        'password' => 'Password',
+        'password_confirmation' => 'Konfirmasi password',
+        'current_password' => 'Password saat ini',
+        'nama_peminjam' => 'Nama peminjam',
+        'nama_ruangan' => 'Nama ruangan',
+        'tanggal' => 'Tanggal',
+        'waktu_mulai' => 'Waktu mulai',
+        'waktu_selesai' => 'Waktu selesai',
+        'keperluan' => 'Keperluan',
+        'status' => 'Status',
+    ],
+];
